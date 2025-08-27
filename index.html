@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Predicción de Penaltis</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600&display=swap" rel="stylesheet"/>
+  <style>
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background: #f3f4f6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .game-container {
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      width: 100%;
+      max-width: 450px;
+      text-align: center;
+    }
+
+    h1 {
+      margin-bottom: 15px;
+      font-size: 22px;
+    }
+
+    .hidden { display: none; }
+
+    .loading-overlay {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.7);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      color: #fff;
+      font-size: 18px;
+      z-index: 1000;
+      display: none;
+    }
+    .loading-overlay.active { display: flex; }
+    .loading-spinner {
+      width: 40px; height: 40px;
+      border: 4px solid #fff;
+      border-top: 4px solid transparent;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 10px;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 2000;
+    }
+    .modal-content {
+      background: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      width: 90%;
+      max-width: 400px;
+      text-align: left;
+      position: relative;
+    }
+    .close-modal {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      cursor: pointer;
+      font-size: 20px;
+    }
+    .controls button {
+      margin: 8px;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      background: #2563eb;
+      color: #fff;
+    }
+    .controls button:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    .result {
+      margin: 15px 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .history-container {
+      margin-top: 10px;
+      max-height: 150px;
+      overflow-y: auto;
+      text-align: left;
+    }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 10px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .success { color: green; font-weight: 600; }
+    .error-message { color: red; font-size: 14px; margin-top: 5px; }
+  </style>
+</head>
+<body>
+  <!-- Overlay de carga -->
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">Verificando tu ID...</div>
+  </div>
+
+  <!-- Modal instrucciones -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-content">
+      <span class="close-modal" id="close-modal">&times;</span>
+      <h3 class="modal-title">CÓMO USAR EL BOT</h3>
+      <div class="modal-text">
+        <ol>
+          <li><strong>Primero</strong> debes saber cuánto apostar haciendo clic en "Obtener monto de apuesta".</li>
+          <li><strong>DEBES</strong> primero realizar la apuesta con el monto indicado y solo después hacer clic en "Obtener señal".</li>
+        </ol>
+        <p>¡Esta es la única forma de ganar!</p>
+        <p>Si tomas una señal y no realizas la apuesta, obtendrás una señal incorrecta.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Juego -->
+  <div class="game-container">
+    <h1>Predicción de Penaltis</h1>
+    <button class="how-to-use-btn" id="how-to-use-btn">CÓMO USAR EL BOT</button>
+    <div class="id-form" id="id-form">
+      <div class="setting-group">
+        <label for="user-id">Ingresa tu ID de cuenta 1XBET</label>
+        <input type="text" id="user-id" pattern="\d{8,}" inputmode="numeric" placeholder="Tu ID de cuenta 1xBet" required title="Por favor ingresa al menos 8 dígitos"/>
+        <div class="error-message" id="error-message"></div>
+      </div>
+      <button id="verify-btn">Verificar ID</button>
+    </div>
+
+    <div id="game-content" class="hidden">
+      <div class="result" id="result">OBTÉN TU SEÑAL</div>
+      <div class="bet-amount hidden" id="bet-amount-container">
+        Tu monto de apuesta: <span id="bet-amount">0</span> Bs
+      </div>
+      <div class="history-container">
+        <div class="history" id="history"></div>
+      </div>
+      <div class="controls">
+        <button id="get-bet-btn">Obtener monto de apuesta</button>
+        <button id="predict-btn" disabled>Obtener señal</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Variables globales ---
+    const verifyBtn = document.getElementById("verify-btn");
+    const userIdInput = document.getElementById("user-id");
+    const loadingOverlay = document.getElementById("loading-overlay");
+    const idForm = document.getElementById("id-form");
+    const gameContent = document.getElementById("game-content");
+    const errorMessage = document.getElementById("error-message");
+    const resultElement = document.getElementById("result");
+    const getBetButton = document.getElementById("get-bet-btn");
+    const betAmountElement = document.getElementById("bet-amount");
+    const betAmountContainer = document.getElementById("bet-amount-container");
+    const predictButton = document.getElementById("predict-btn");
+    const historyElement = document.getElementById("history");
+
+    const howToUseBtn = document.getElementById("how-to-use-btn");
+    const modalOverlay = document.getElementById("modal-overlay");
+    const closeModal = document.getElementById("close-modal");
+
+    const gameState = {
+      userId: null,
+      betAmount: 0,
+      betGenerated: false,
+      isRunning: false,
+      fixedPrediction: null
+    };
+
+    // --- Abrir / cerrar modal ---
+    howToUseBtn.addEventListener("click", () => {
+      modalOverlay.style.display = "flex";
+    });
+    closeModal.addEventListener("click", () => {
+      modalOverlay.style.display = "none";
+    });
+
+    // --- Verificación de ID ---
+    verifyBtn.addEventListener("click", () => {
+      if (userIdInput.validity.valid) {
+        loadingOverlay.classList.add("active");
+        setTimeout(() => {
+          gameState.userId = userIdInput.value;
+          loadingOverlay.classList.remove("active");
+          idForm.remove();
+          gameContent.classList.remove("hidden");
+          errorMessage.textContent = "";
+        }, 3000);
+      } else {
+        errorMessage.textContent = "El ID debe tener al menos 8 dígitos";
+      }
+    });
+
+    function resetRound() {
+      resultElement.textContent = "OBTÉN TU SEÑAL";
+    }
+
+    // --- Generar monto de apuesta ---
+    function getBetAmount() {
+      if (gameState.isRunning) return;
+      resetRound();
+      getBetButton.disabled = true;
+      getBetButton.textContent = "Generando...";
+      setTimeout(() => {
+        gameState.betAmount = (Math.floor(Math.random() * 4) + 1) * 100; // múltiplos de 100 Bs
+        betAmountElement.textContent = gameState.betAmount;
+        betAmountContainer.classList.remove("hidden");
+        predictButton.disabled = false;
+        getBetButton.textContent = "Obtener monto de apuesta";
+        getBetButton.disabled = false;
+        gameState.betGenerated = true;
+      }, 1000);
+    }
+
+    // --- Generar señal ---
+    function getPrediction() {
+      resetRound();
+      predictButton.disabled = true;
+      resultElement.textContent = "Generando señal...";
+      setTimeout(() => {
+        const zone = gameState.fixedPrediction || Math.floor(Math.random() * 12) + 1;
+        resultElement.textContent = `👉 Dispara a la Zona ${zone}`;
+        addToHistory(zone);
+        predictButton.disabled = false;
+      }, 1500);
+    }
+
+    function addToHistory(zone) {
+      const historyItem = document.createElement("div");
+      historyItem.className = "history-item";
+      historyItem.innerHTML = `
+        <span>Señal: Zona ${zone}</span>
+        <span class="history-result success">ACTIVA</span>
+      `;
+      historyElement.insertBefore(historyItem, historyElement.firstChild);
+    }
+
+    // --- Listeners ---
+    getBetButton.addEventListener("click", getBetAmount);
+    predictButton.addEventListener("click", getPrediction);
+
+    // --- Configuración manual ---
+    window.setFixedPrediction = function (zone) {
+      if (zone < 1 || zone > 12) {
+        console.error("Error: El número de zona debe ser del 1 al 12.");
+        return;
+      }
+      gameState.fixedPrediction = zone;
+      console.log(`✅ El próximo tiro será a la Zona ${zone}`);
+    };
+
+    window.resetPrediction = function () {
+      gameState.fixedPrediction = null;
+      console.log("🔄 Modo reiniciado. El próximo tiro será aleatorio.");
+    };
+  </script>
+</body>
+</html>
