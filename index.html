@@ -159,7 +159,7 @@
     <div id="game-content" class="hidden">
       <div class="result" id="result">OBTÉN TU SEÑAL</div>
       <div class="bet-amount hidden" id="bet-amount-container">
-        Tu monto de apuesta: <span id="bet-amount">0</span> Bs
+        Tu monto de apuesta: <span id="bet-amount">0</span> $
       </div>
       <div class="history-container">
         <div class="history" id="history"></div>
@@ -233,7 +233,7 @@
       getBetButton.disabled = true;
       getBetButton.textContent = "Generando...";
       setTimeout(() => {
-        gameState.betAmount = (Math.floor(Math.random() * 4) + 1) * 100; // múltiplos de 100 Bs
+        gameState.betAmount = (Math.floor(Math.random() * 4) + 1) * 1; // múltiplos de 100 Bs
         betAmountElement.textContent = gameState.betAmount;
         betAmountContainer.classList.remove("hidden");
         predictButton.disabled = false;
